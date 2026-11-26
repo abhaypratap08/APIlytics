@@ -1,4 +1,4 @@
-
+import WebsiteSandbox from "../components/dashboard/WebsiteSandbox";
 import {
   Activity,
   AlertTriangle,
@@ -80,6 +80,7 @@ function Dashboard() {
           </div>
           <button className="date-button">Last 24 hours ▾</button>
         </section>
+        <WebsiteSandbox />
 
         <section className="stats-grid">
           <StatCard
