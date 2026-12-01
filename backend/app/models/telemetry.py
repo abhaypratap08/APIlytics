@@ -41,7 +41,12 @@ class TelemetryEvent(Base):
         nullable=True,
         index=True,
     )
-    source_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    source_type: Mapped[str] = mapped_column(
+    String(32),
+    nullable=False,
+    index=True,
+    server_default="nginx",
+    )
 
     # Event details
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
@@ -49,11 +54,12 @@ class TelemetryEvent(Base):
     method: Mapped[str] = mapped_column(String(10), nullable=False)
     route_template: Mapped[str] = mapped_column(String(512), nullable=False, index=True)
     resource_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    
+
     # Status and failures
     status_code: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
-    failure_kind: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    latency_ms: Mapped[float] = mapped_column(Float, nullable=False)
+    failure_kind: Mapped[str | None] = mapped_column(String(128), nullable=True)
+
+    latency_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
     
     # Sizes
     request_size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
