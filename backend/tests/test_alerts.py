@@ -21,6 +21,11 @@ def make_event(project_ctx, minutes_ago: float, **overrides) -> TelemetryEvent:
         status_code=200, latency_ms=100.0,
     )
     base.update(overrides)
+    if base["source_type"] == "browser_sandbox":
+        base["integration_id"] = None
+        base["sandbox_session_id"] = uuid.UUID(
+            project_ctx["sandbox_session_id"]
+        )
     return TelemetryEvent(**base)
 
 
@@ -87,7 +92,90 @@ def test_alert_ids_deterministic(project_ctx):
     assert first == second
 
 
+
 def test_summary_alerts_count_reflects_findings(project_ctx):
     _insert([make_event(project_ctx, 5, status_code=500) for _ in range(10)])
-    s = client.get(f"/api/v1/summary?window=60m&project_id={project_ctx['project_id']}").json()
+    s = client.get(
+        f"/api/v1/summary?window=60m&project_id={project_ctx['project_id']}"
+    ).json()
     assert s["alerts_count"] >= 1
+
+
+def test_browser_sandbox_high_http_error_rate(project_ctx):
+    _insert(
+        [
+            make_event(
+                project_ctx, 5,
+                source_type="browser_sandbox",
+                status_code=404,
+            )
+            for _ in range(6)
+        ]
+        + [
+            make_event(
+                project_ctx, 5,
+                source_type="browser_sandbox",
+                status_code=200,
+            )
+            for _ in range(4)
+        ]
+    )
+
+    items = client.get(
+        f"/api/v1/alerts?window=60m&project_id={project_ctx['project_id']}"
+    ).json()["items"]
+
+    browser_alerts = [
+        item for item in items
+        if item["type"] == "HIGH_ERROR_RATE"
+    ]
+
+    assert len(browser_alerts) == 1
+    assert "4xx/5xx" in browser_alerts[0]["message"]
+
+
+def test_browser_sandbox_does_not_detect_traffic_spike(project_ctx):
+    _insert(
+        [
+            make_event(project_ctx, 5, source_type="browser_sandbox")
+            for _ in range(20)
+        ]
+        + [
+            make_event(project_ctx, 90, source_type="browser_sandbox")
+            for _ in range(2)
+        ]
+    )
+
+    items = client.get(
+        f"/api/v1/alerts?window=60m&project_id={project_ctx['project_id']}"
+    ).json()["items"]
+
+    assert not any(
+        item["type"] == "TRAFFIC_ANOMALY"
+        for item in items
+    )
+
+
+def test_browser_sandbox_network_failure(project_ctx):
+    _insert([
+        make_event(
+            project_ctx,
+            5,
+            source_type="browser_sandbox",
+            status_code=None,
+            latency_ms=None,
+            failure_kind="connection_timeout",
+        )
+    ])
+
+    items = client.get(
+        f"/api/v1/alerts?window=60m&project_id={project_ctx['project_id']}"
+    ).json()["items"]
+
+    network_alerts = [
+        item for item in items
+        if item["type"] == "NETWORK_FAILURE"
+    ]
+
+    assert len(network_alerts) == 1
+    assert "1 network failures" in network_alerts[0]["message"]
