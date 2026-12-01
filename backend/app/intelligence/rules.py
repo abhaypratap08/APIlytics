@@ -27,6 +27,8 @@ class EndpointAggregate:
     error_count: int
     avg_latency_ms: float
     p95_latency_ms: float
+    client_error_count: int = 0
+    network_failure_count: int = 0
 
     @property
     def error_rate_pct(self) -> float:
@@ -53,10 +55,12 @@ def _index(aggs: Iterable[EndpointAggregate]) -> dict[tuple[str, str], EndpointA
     return {_key(a.method, a.route_template): a for a in aggs}
 
 
+
 def detect_findings(
     current: list[EndpointAggregate],
     baseline: list[EndpointAggregate],
     window: str,
+    source_type: str = "nginx",
 ) -> list[Finding]:
     findings: list[Finding] = []
     cur = _index(current)
@@ -66,8 +70,62 @@ def detect_findings(
         method, route = key
         b = base.get(key)
 
+        # Browser sandbox rules
+        if source_type == "browser_sandbox":
+            browser_error_count = c.client_error_count + c.error_count
+            browser_error_rate = (
+                browser_error_count / c.request_count * 100
+                if c.request_count else 0.0
+            )
+
+            if (
+                c.request_count >= ERROR_MIN_SAMPLE
+                and browser_error_rate >= ERROR_RATE_THRESHOLD_PCT
+            ):
+                findings.append(Finding(
+                    id=f"high-error-rate:browser_sandbox:{method}:{route}:{window}",
+                    type="HIGH_ERROR_RATE",
+                    severity="HIGH" if browser_error_rate >= 50 else "MEDIUM",
+                    method=method,
+                    route_template=route,
+                    title="Elevated browser HTTP error rate",
+                    message=(
+                        f"{browser_error_count} of {c.request_count} requests returned "
+                        f"4xx/5xx ({browser_error_rate:.1f}%) in the last {window}."
+                    ),
+                    recommendation=(
+                        "Inspect browser requests, API responses, and application logs "
+                        "for recurring HTTP errors."
+                    ),
+                ))
+
+            if c.network_failure_count > 0:
+                findings.append(Finding(
+                    id=f"network-failure:browser_sandbox:{method}:{route}:{window}",
+                    type="NETWORK_FAILURE",
+                    severity="MEDIUM",
+                    method=method,
+                    route_template=route,
+                    title="Browser network failures detected",
+                    message=(
+                        f"{c.network_failure_count} network failures detected "
+                        f"for this endpoint in the last {window}."
+                    ),
+                    recommendation=(
+                        "Check browser connectivity, DNS resolution, timeouts, "
+                        "and the availability of the target API."
+                    ),
+                ))
+
+            # Browser sessions are short; skip traffic and latency rules.
+            continue
+
+        # Nginx rules
         if b is not None and c.request_count >= TRAFFIC_MIN_SAMPLE:
-            if b.request_count > 0 and c.request_count >= b.request_count * TRAFFIC_SPIKE_MULTIPLIER:
+            if (
+                b.request_count > 0
+                and c.request_count >= b.request_count * TRAFFIC_SPIKE_MULTIPLIER
+            ):
                 ratio = c.request_count / b.request_count
                 findings.append(Finding(
                     id=f"traffic-spike:{method}:{route}:{window}",
@@ -86,7 +144,10 @@ def detect_findings(
                     ),
                 ))
 
-        if c.request_count >= ERROR_MIN_SAMPLE and c.error_rate_pct >= ERROR_RATE_THRESHOLD_PCT:
+        if (
+            c.request_count >= ERROR_MIN_SAMPLE
+            and c.error_rate_pct >= ERROR_RATE_THRESHOLD_PCT
+        ):
             findings.append(Finding(
                 id=f"high-error-rate:{method}:{route}:{window}",
                 type="HIGH_ERROR_RATE",
@@ -104,7 +165,11 @@ def detect_findings(
                 ),
             ))
 
-        if b is not None and c.request_count >= LATENCY_MIN_SAMPLE and b.p95_latency_ms > 0:
+        if (
+            b is not None
+            and c.request_count >= LATENCY_MIN_SAMPLE
+            and b.p95_latency_ms > 0
+        ):
             if c.p95_latency_ms >= b.p95_latency_ms * LATENCY_REGRESSION_MULTIPLIER:
                 ratio = c.p95_latency_ms / b.p95_latency_ms
                 findings.append(Finding(
