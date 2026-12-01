@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timedelta, timezone
-
+from app.core.config import settings
 from fastapi.testclient import TestClient
 
 from app.db.session import SessionLocal
@@ -21,6 +21,11 @@ def make_event(project_ctx, **overrides) -> TelemetryEvent:
         status_code=200, latency_ms=100.0,
     )
     base.update(overrides)
+    if base["source_type"] == "browser_sandbox":
+        base["integration_id"] = None
+        base["sandbox_session_id"] = uuid.UUID(
+        project_ctx["sandbox_session_id"]
+    )
     return TelemetryEvent(**base)
 
 
@@ -82,27 +87,57 @@ def test_events_outside_window_excluded(project_ctx):
         make_event(project_ctx, timestamp=datetime.now(timezone.utc) - timedelta(minutes=5)),
         make_event(project_ctx, timestamp=datetime.now(timezone.utc) - timedelta(hours=2)),
     ])
+
     pid = project_ctx["project_id"]
-    assert client.get(f"/api/v1/summary?window=60m&project_id={pid}").json()["total_requests"] == 1
-    assert client.get(f"/api/v1/summary?window=24h&project_id={pid}").json()["total_requests"] == 2
+    assert client.get(
+        f"/api/v1/summary?window=60m&project_id={pid}"
+    ).json()["total_requests"] == 1
+    assert client.get(
+        f"/api/v1/summary?window=24h&project_id={pid}"
+    ).json()["total_requests"] == 2
+
 
 def test_filter_by_source_type(project_ctx):
-    # Insert one NGINX event and one Sandbox event
     _insert([
         make_event(project_ctx, source_type="nginx", route_template="/nginx-route"),
-        make_event(project_ctx, source_type="browser_sandbox", route_template="/sandbox-route")
+        make_event(project_ctx, source_type="browser_sandbox", route_template="/sandbox-route"),
     ])
-    
+
     pid = project_ctx["project_id"]
-    
-    # No filter = 2 events
-    r_all = client.get(f"/api/v1/summary?window=60m&project_id={pid}").json()
+
+    r_all = client.get(
+        f"/api/v1/summary?window=60m&project_id={pid}"
+    ).json()
     assert r_all["total_requests"] == 2
 
-    # Filter NGINX = 1 event
-    r_nginx = client.get(f"/api/v1/summary?window=60m&project_id={pid}&source_type=nginx").json()
+    r_nginx = client.get(
+        f"/api/v1/summary?window=60m&project_id={pid}&source_type=nginx"
+    ).json()
     assert r_nginx["total_requests"] == 1
 
-    # Filter Sandbox = 1 event
-    r_sandbox = client.get(f"/api/v1/summary?window=60m&project_id={pid}&source_type=browser_sandbox").json()
+    r_sandbox = client.get(
+        f"/api/v1/summary?window=60m&project_id={pid}&source_type=browser_sandbox"
+    ).json()
     assert r_sandbox["total_requests"] == 1
+
+
+def test_network_failures_excluded_from_estimated_cost(project_ctx):
+    _insert([
+        make_event(project_ctx, status_code=200),
+        make_event(project_ctx, status_code=200),
+        make_event(
+            project_ctx,
+            status_code=None,
+            source_type="browser_sandbox",
+            failure_kind="connection_timeout",
+        ),
+    ])
+
+    data = client.get(
+        f"/api/v1/summary?window=60m&project_id={project_ctx['project_id']}"
+    ).json()
+
+    assert data["total_requests"] == 3
+    assert data["estimated_cost"] == round(
+        (2 / 1000) * settings.COST_PER_1000_REQUESTS, 2
+    )
