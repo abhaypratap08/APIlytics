@@ -125,7 +125,7 @@ def compute_alerts(
         findings.sort(
             key=lambda finding: severity_order.get(finding.severity, 3)
         )
-       
+
     items = [
         {
             "id": f.id,
