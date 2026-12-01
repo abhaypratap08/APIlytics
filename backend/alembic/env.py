@@ -1,6 +1,8 @@
 from logging.config import fileConfig
 from app.db.base import Base
-import app.models.telemetry  # noqa: F401  -- registers TelemetryEvent on Base.metadata
+import app.models.telemetry  # noqa: F401
+import app.models.project  # noqa: F401
+import app.models.integration  # noqa: F401
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
 
