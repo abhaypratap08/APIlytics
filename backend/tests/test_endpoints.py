@@ -105,3 +105,43 @@ def test_endpoint_totals_match_summary(project_ctx):
     e = client.get(f"/api/v1/endpoints?window=60m&limit=100&project_id={pid}").json()
     assert sum(i["request_count"] for i in e["items"]) == s["total_requests"] == 5
     assert sum(round(i["error_rate_pct"] * i["request_count"] / 100) for i in e["items"]) == s["error_count"] == 1
+
+def test_network_failures_excluded_from_error_rate_denominator(project_ctx):
+    _insert([
+        make_event(
+            project_ctx,
+            source_type="browser_sandbox",
+            integration_id=None,
+            sandbox_session_id=uuid.UUID(project_ctx["sandbox_session_id"]),
+            status_code=200,
+            failure_kind=None,
+        ),
+        make_event(
+            project_ctx,
+            source_type="browser_sandbox",
+            integration_id=None,
+            sandbox_session_id=uuid.UUID(project_ctx["sandbox_session_id"]),
+            status_code=500,
+            failure_kind=None,
+        ),
+        make_event(
+            project_ctx,
+            source_type="browser_sandbox",
+            integration_id=None,
+            sandbox_session_id=uuid.UUID(project_ctx["sandbox_session_id"]),
+            status_code=None,
+            failure_kind="network_error",
+            latency_ms=None,
+        ),
+    ])
+
+    pid = project_ctx["project_id"]
+    response = client.get(
+        f"/api/v1/endpoints?window=60m&project_id={pid}&source_type=browser_sandbox"
+    )
+
+    assert response.status_code == 200
+    item = response.json()["items"][0]
+
+    assert item["request_count"] == 3
+    assert item["error_rate_pct"] == 50.0
