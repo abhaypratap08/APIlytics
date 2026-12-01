@@ -65,6 +65,22 @@ def detect_findings(
     for key, c in cur.items():
         method, route = key
         b = base.get(key)
+        
+        # Network Failure check (if failure_kind is present)
+        if getattr(c, 'failure_kind', None) is not None:
+            findings.append(Finding(
+                id=f"network-failure:{method}:{route}:{window}",
+                type="NETWORK_FAILURE",
+                severity="HIGH",
+                method=method,
+                route_template=route,
+                title="Network failure detected",
+                message=f"Request failed with {c.failure_kind}",
+                recommendation="Check if the endpoint is reachable or if there are DNS/certificate issues.",
+            ))
+            continue
+        method, route = key
+        b = base.get(key)
 
         if b is not None and c.request_count >= TRAFFIC_MIN_SAMPLE:
             if b.request_count > 0 and c.request_count >= b.request_count * TRAFFIC_SPIKE_MULTIPLIER:
