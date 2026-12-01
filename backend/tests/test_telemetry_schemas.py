@@ -45,3 +45,30 @@ def test_malformed_uuid_rejected():
 def test_route_must_start_with_slash():
     with pytest.raises(ValidationError):
         TelemetryEventIn(**{**VALID_EVENT, "route_template": "api/orders"})
+
+
+def test_browser_sandbox_network_failure_is_valid():
+    event = VALID_EVENT.copy()
+    event["source_type"] = "browser_sandbox"
+    event["status_code"] = None
+    event["failure_kind"] = "connection_timeout"
+
+    parsed = TelemetryEventIn(**event)
+
+    assert parsed.source_type == "browser_sandbox"
+    assert parsed.status_code is None
+    assert parsed.failure_kind == "connection_timeout"
+
+
+def test_source_type_defaults_to_nginx():
+    event = TelemetryEventIn(**VALID_EVENT)
+
+    assert event.source_type == "nginx"
+
+
+def test_invalid_source_type_is_rejected():
+    event = VALID_EVENT.copy()
+    event["source_type"] = "unknown"
+
+    with pytest.raises(ValidationError):
+        TelemetryEventIn(**event)
