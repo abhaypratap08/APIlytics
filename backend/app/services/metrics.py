@@ -81,14 +81,22 @@ def compute_endpoints(db: Session, window: str, limit: int, project_id: uuid.UUI
     base_filters = _window_filters(project_id, start, now, source_type)
 
     count_col = func.count().label("request_count")
+    billable_count_col = func.count().filter(
+        TelemetryEvent.status_code.is_not(None)
+    ).label("billable_count")
     error_col = func.count().filter(TelemetryEvent.status_code >= 500).label("error_count")
     avg_col = func.avg(TelemetryEvent.latency_ms).label("avg_latency")
     p95_col = func.percentile_cont(0.95).within_group(TelemetryEvent.latency_ms).label("p95_latency")
 
     stmt = (
         select(
-            TelemetryEvent.method, TelemetryEvent.route_template,
-            count_col, error_col, avg_col, p95_col,
+            TelemetryEvent.method,
+            TelemetryEvent.route_template,
+            count_col,
+            billable_count_col,
+            error_col,
+            avg_col,
+            p95_col,
         )
         .where(*base_filters)
         .group_by(TelemetryEvent.method, TelemetryEvent.route_template)
@@ -98,17 +106,36 @@ def compute_endpoints(db: Session, window: str, limit: int, project_id: uuid.UUI
     rows = db.execute(stmt).all()
 
     items = []
-    for method, route, rc, ec, avg, p95 in rows:
-        items.append({
-            "route_template": route,
-            "method": method,
-            "request_count": int(rc),
-            "error_rate_pct": round((ec / rc * 100) if rc else 0.0, 2),
-            "avg_latency_ms": round(float(avg), 1) if avg is not None else 0.0,
-            "p95_latency_ms": round(float(p95), 1) if p95 is not None else 0.0,
-            "estimated_cost": round(estimate_cost(rc, settings.COST_PER_1000_REQUESTS), 2),
-            "cost_unit": settings.COST_UNIT,
-        })
+    for (
+    method,
+    route,
+    request_count,
+    billable_count,
+    error_count,
+    avg_latency,
+    p95_latency,
+    ) in rows:
+        error_rate_pct = (
+            error_count / billable_count * 100
+        ) if billable_count else 0.0
+
+        estimated_cost = estimate_cost(
+            billable_count,
+            settings.COST_PER_1000_REQUESTS,
+        )
+
+        items.append(
+            {
+                "route_template": route,
+                "method": method,
+                "request_count": int(request_count),
+                "error_rate_pct": round(error_rate_pct, 2),
+                "avg_latency_ms": round(float(avg_latency), 1) if avg_latency is not None else 0.0,
+                "p95_latency_ms": round(float(p95_latency), 1) if p95_latency is not None else 0.0,
+                "estimated_cost": round(estimated_cost, 2),
+                "cost_unit": settings.COST_UNIT,
+            }
+        )
     return {"window": window, "items": items}
 
 
