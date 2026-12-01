@@ -1,29 +1,32 @@
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
 
 class TelemetryEventIn(BaseModel):
+
     event_id: UUID
     timestamp: datetime
     method: str = Field(..., min_length=1, max_length=10)
     route_template: str = Field(..., min_length=1, max_length=512)
+
     status_code: Optional[int] = Field(default=None, ge=100, le=599)
-    latency_ms: float = Field(..., ge=0)
-    
+    source_type: Literal["nginx", "browser_sandbox"] = "nginx"
+    failure_kind: Optional[str] = Field(default=None, max_length=128)
+    latency_ms: Optional[float] = Field(default=None, ge=0)
+
     # Source fields
-    source_type: str = Field(..., min_length=1, max_length=32)
     origin_host: Optional[str] = Field(default=None, max_length=255)
     resource_type: Optional[str] = Field(default=None, max_length=32)
-    failure_kind: Optional[str] = Field(default=None, max_length=64)
 
-    # Sizes & Metadata
+    # Sizes and metadata
     request_size_bytes: Optional[int] = Field(default=None, ge=0)
     response_size_bytes: Optional[int] = Field(default=None, ge=0)
     client_id: Optional[str] = Field(default=None, max_length=128)
     service_name: Optional[str] = Field(default=None, max_length=128)
+
 
     @field_validator("timestamp")
     @classmethod
