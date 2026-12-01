@@ -107,3 +107,35 @@ def test_revoked_credential_rejected(project_ctx):
                      {"id": project_ctx["integration_id"]})
     bad = client.post("/api/v1/ingest/events", json={"events": [make_event()]}, headers=auth_h(project_ctx))
     assert bad.status_code == 401
+
+
+def test_browser_sandbox_network_failure_persisted(project_ctx):
+    event = make_event(
+        source_type="browser_sandbox",
+        status_code=None,
+        failure_kind="connection_timeout",
+    )
+
+    response = client.post(
+        "/api/v1/ingest/events",
+        json={"events": [event]},
+        headers=auth_h(project_ctx),
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"accepted": 1, "duplicates": 0}
+
+    with engine.connect() as conn:
+        row = conn.execute(
+            text("""
+                SELECT source_type, status_code, failure_kind
+                FROM telemetry_events
+                WHERE event_id = :event_id
+            """),
+            {"event_id": event["event_id"]},
+        ).fetchone()
+
+    assert row is not None
+    assert row[0] == "browser_sandbox"
+    assert row[1] is None
+    assert row[2] == "connection_timeout"
