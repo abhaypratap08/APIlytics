@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import "./Dashboard.css";
 import {
   Activity, AlertTriangle, Bell, CheckCircle2, CircleDollarSign,
   Clock3, Globe, Play, Search, ShieldCheck,
@@ -32,7 +33,10 @@ export default function Dashboard() {
       setSummary(s);
       setEndpoints(e.items);
       setLoading(false);
-    }).catch(console.error);
+    }).catch((error) => {
+      console.error(error);
+      setLoading(false);
+    });
 
     const streamUrl = `${api.baseUrl}/api/v1/stream/metrics?project_id=${projectId}`;
     const eventSource = new EventSource(streamUrl);
