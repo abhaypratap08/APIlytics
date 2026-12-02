@@ -1,0 +1,32 @@
+.hero-sandbox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 24px;
+  margin: 24px 0;
+  border: 1px solid #bfdbfe;
+  border-radius: 14px;
+  background: #eff6ff;
+}
+
+.hero-content { min-width: 0; flex: 1; }
+.hero-content h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 20px; }
+.hero-content > p { margin: 0 0 16px; color: #64748b; font-size: 13px; }
+.hero-badge { padding: 3px 9px; border-radius: 999px; background: #0ea5e9; color: white; font-size: 11px; font-weight: 600; }
+.hero-form { display: flex; gap: 10px; max-width: 620px; }
+.hero-form input { min-width: 0; flex: 1; padding: 11px 13px; border: 1px solid #cbd5e1; border-radius: 8px; background: white; color: #1e293b; }
+.hero-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 16px; border: 0; border-radius: 8px; background: #0f766e; color: white; font-weight: 600; cursor: pointer; }
+.hero-btn:hover { background: #115e59; }
+.hero-features { display: flex; flex-direction: column; gap: 11px; color: #475569; font-size: 12px; white-space: nowrap; }
+.hero-feature { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 900px) {
+  .hero-sandbox { align-items: flex-start; flex-direction: column; }
+  .hero-features { flex-direction: row; flex-wrap: wrap; }
+}
+@media (max-width: 600px) {
+  .hero-sandbox { padding: 16px; }
+  .hero-form { flex-direction: column; }
+  .hero-btn { min-height: 42px; }
+  .hero-features { flex-direction: column; }
+}
