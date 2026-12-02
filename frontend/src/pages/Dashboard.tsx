@@ -68,8 +68,9 @@ export default function Dashboard() {
       const data = await res.json();
       setSessionId(data.id);
       setSessionMsg(`Session ${data.id} Active. Run the worker script now!`);
-    } catch (e: any) {
-      setSessionMsg(`Error: ${e.message}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setSessionMsg(`Error: ${message}`);
     }
   };
 
