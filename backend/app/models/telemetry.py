@@ -10,7 +10,7 @@ from app.db.base import Base
 
 class TelemetryEvent(Base):
     __tablename__ = "telemetry_events"
-    
+
     __table_args__ = (
         CheckConstraint(
             "(integration_id IS NOT NULL AND sandbox_session_id IS NULL) OR "
@@ -27,8 +27,6 @@ class TelemetryEvent(Base):
         nullable=False,
         index=True,
     )
-    
-    # Source attribution (Mode B = nginx, Mode A = browser_sandbox)
     integration_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("integrations.id", ondelete="CASCADE"),
@@ -43,24 +41,21 @@ class TelemetryEvent(Base):
     )
     source_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
 
-    # Event details
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     origin_host: Mapped[str | None] = mapped_column(String(255), nullable=True)
     method: Mapped[str] = mapped_column(String(10), nullable=False)
     route_template: Mapped[str] = mapped_column(String(512), nullable=False, index=True)
     resource_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    
-    # Status and failures
+
     status_code: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
-    failure_kind: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    latency_ms: Mapped[float] = mapped_column(Float, nullable=False)
-    
-    # Sizes
+    failure_kind: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    latency_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+
     request_size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     response_size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     client_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
     service_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     sandbox_session = relationship("SandboxSession", back_populates="events")
