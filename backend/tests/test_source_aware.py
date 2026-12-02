@@ -145,3 +145,23 @@ def test_telemetry_schema_accepts_network_failure():
     assert payload.method == "GET"
     assert payload.status_code is None
     assert payload.latency_ms is None
+
+def test_internal_sandbox_ingest_accepts_network_failure(project_ctx):
+    payload = {
+        "events": [{
+            "event_id": str(uuid.uuid4()),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "method": "GET",
+            "route_template": "/unreachable",
+            "source_type": "browser_sandbox",
+            "status_code": None,
+            "latency_ms": None,
+            "failure_kind": "dns_error",
+        }]
+    }
+    response = client.post(
+        f"/api/v1/internal/sandbox-sessions/{project_ctx['sandbox_session_id']}/events",
+        json=payload,
+    )
+    assert response.status_code == 200
+    assert response.json() == {"accepted": 1, "duplicates": 0}
