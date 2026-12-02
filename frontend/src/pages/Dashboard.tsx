@@ -24,8 +24,6 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!projectId) return;
-    setLoading(true);
-
     Promise.all([
       api.summary("60m", projectId),
       api.endpoints("60m", projectId),
