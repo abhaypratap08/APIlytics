@@ -1,0 +1,9 @@
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 18px; margin: 22px 0; }
+.settings-grid fieldset { display: flex; flex-direction: column; gap: 14px; font-size: 12px; min-width: 0; }
+.settings-grid legend { float: left; width: 100%; font-size: 14px; font-weight: 700; }
+.settings-grid label { display: flex; flex-direction: column; gap: 6px; }
+.settings-grid label.check { flex-direction: row; align-items: center; }
+.settings-grid input:not([type="checkbox"]), .settings-grid select { font: inherit; padding: 9px; border: 1px solid #dce5df; border-radius: 8px; background: #fff; color: #173d32; }
+.settings-grid p { color: #66786e; }
+.save-button { background: #13775c; color: #fff; border: 0; border-radius: 8px; padding: 11px 18px; font-size: 12px; cursor: pointer; }
+.save-message { font-size: 12px; margin-left: 12px; }

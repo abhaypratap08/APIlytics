@@ -61,15 +61,19 @@ function DashboardLayout() {
         <p className="nav-label">PREFERENCES</p>
 
         <nav className="navigation">
-          <a href="#alerts" className="nav-item">
+          <NavLink to="/alerts" className={({ isActive }) =>
+            `nav-item ${isActive ? "active" : ""}`
+          }>
             <Bell size={19} />
             Alerts
-          </a>
+          </NavLink>
 
-          <a href="#settings" className="nav-item">
+          <NavLink to="/settings" className={({ isActive }) =>
+            `nav-item ${isActive ? "active" : ""}`
+          }>
             <Settings size={19} />
             Settings
-          </a>
+          </NavLink>
         </nav>
 
         <div className="sidebar-bottom">

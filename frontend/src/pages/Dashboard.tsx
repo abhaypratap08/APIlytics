@@ -7,10 +7,7 @@ import {
   Bell,
   CircleDollarSign,
   Clock3,
-  LayoutDashboard,
-  Network,
   Search,
-  Settings,
   ShieldCheck,
   Zap,
 } from "lucide-react";
@@ -75,7 +72,7 @@ function Dashboard() {
 
         <section className="welcome-section">
           <div>
-            <h1>Welcome back, Jay 👋</h1>
+            <h1>Welcome back, Jay</h1>
             <p>Here's what's happening with your APIs today.</p>
           </div>
           <button className="date-button">Last 24 hours ▾</button>

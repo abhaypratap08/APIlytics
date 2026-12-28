@@ -1,0 +1,11 @@
+.alerts-stats { margin-top: 22px; }
+.notice { font-size: 12px; margin-top: 16px; }
+.filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.filters input, .filters select { font: inherit; font-size: 12px; padding: 9px; border: 1px solid #dce5df; border-radius: 8px; background: #fff; color: #173d32; }
+.filters input { flex: 1; min-width: 180px; }
+.severity { font-size: 10px; font-weight: 700; padding: 4px 8px; border-radius: 5px; }
+.severity.high { background: #fbeaea; color: #b83d4a; }
+.severity.medium { background: #fdf3e1; color: #94650f; }
+.severity.low { background: #e8f2f9; color: #2a6d91; }
+td .view-button { margin-right: 10px; text-align: left; }
+.alert-detail { margin-top: 18px; font-size: 12px; line-height: 1.7; }
