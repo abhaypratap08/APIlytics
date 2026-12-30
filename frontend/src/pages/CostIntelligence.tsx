@@ -1,250 +1,92 @@
-
-import { useMemo, useState } from "react";
-import {
-  ArrowDownRight,
-  ArrowUpRight,
-  Search,
-  Wallet,
-  Server,
-  Zap,
-  TrendingUp,
-} from "lucide-react";
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  BarChart,
-  Bar,
-} from "recharts";
-import "./CostIntelligence.css";
-
-const monthlyData = [
-  { month: "Jul", cost: 3200 },
-  { month: "Aug", cost: 3800 },
-  { month: "Sep", cost: 3500 },
-  { month: "Oct", cost: 4600 },
-  { month: "Nov", cost: 4200 },
-  { month: "Dec", cost: 5100 },
-];
-
-const serviceData = [
-  { name: "API Gateway", cost: 1850 },
-  { name: "Compute", cost: 1420 },
-  { name: "Database", cost: 980 },
-  { name: "Storage", cost: 560 },
-  { name: "Monitoring", cost: 290 },
-];
-
-const initialEndpoints = [
-  { endpoint: "/api/users", requests: "1.2M", cost: 840, avgCost: "$0.70", change: "+8.2%" },
-  { endpoint: "/api/products", requests: "950K", cost: 620, avgCost: "$0.65", change: "-3.4%" },
-  { endpoint: "/api/orders", requests: "720K", cost: 570, avgCost: "$0.79", change: "+5.1%" },
-  { endpoint: "/api/auth", requests: "540K", cost: 390, avgCost: "$0.72", change: "-1.8%" },
-  { endpoint: "/api/analytics", requests: "310K", cost: 280, avgCost: "$0.90", change: "+12.6%" },
-];
-
-type Endpoint = (typeof initialEndpoints)[number];
+import { useEffect, useState } from "react";
+import { api } from "../api/client";
+import { useProject } from "../hooks/useProject";
+import type { EndpointItem, SummaryResponse, Window } from "../types/api";
 
 function CostIntelligence() {
-  const [search, setSearch] = useState("");
-  const [range, setRange] = useState("6 months");
+  const { projectId, error: projectError } = useProject();
+  const [win, setWin] = useState<Window>("60m");
+  const [summary, setSummary] = useState<SummaryResponse | null>(null);
+  const [items, setItems] = useState<EndpointItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const isLoading = loading && !projectError;
+  const [error, setError] = useState<string | null>(null);
 
-  const filteredEndpoints = useMemo(() => {
-    return initialEndpoints.filter((item) =>
-      item.endpoint.toLowerCase().includes(search.toLowerCase())
-    );
-  }, [search]);
+  useEffect(() => {
+    if (!projectId) return;
+    let cancelled = false;
+    Promise.all([api.summary(win, projectId), api.endpoints(win, projectId, 100)])
+      .then(([s, e]) => { if (!cancelled) { setSummary(s); setItems(e.items); setError(null); } })
+      .catch((e: Error) => { if (!cancelled) setError(e.message); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [projectId, projectError, win]);
+
+  const sorted = [...items].sort((a, b) => b.estimated_cost - a.estimated_cost);
 
   return (
-    <div className="cost-page">
-      <div className="cost-header">
+    <>
+      <header className="topbar">
         <div>
-          <h1>Cost Intelligence</h1>
-          <p>Understand spending patterns and optimize API costs.</p>
+          <p className="breadcrumb">Workspace / Cost</p>
+          <h2>Cost Intelligence</h2>
         </div>
-
-        <select
-          className="cost-range"
-          value={range}
-          onChange={(e) => setRange(e.target.value)}
-        >
-          <option>6 months</option>
-          <option>30 days</option>
-          <option>7 days</option>
-        </select>
-      </div>
-
-      <div className="cost-kpi-grid">
-        <div className="cost-kpi-card">
-          <div className="cost-kpi-top">
-            <span>Total API Cost</span>
-            <Wallet size={19} />
-          </div>
-          <h2>$5,100</h2>
-          <div className="cost-kpi-change positive">
-            <ArrowUpRight size={15} />
-            12.4% <span>vs last month</span>
-          </div>
+        <div className="topbar-actions">
+          <select className="date-button" value={win} onChange={(e) => { setLoading(true); setWin(e.target.value as Window); }}>
+            <option value="15m">Last 15m</option>
+            <option value="60m">Last 60m</option>
+            <option value="24h">Last 24h</option>
+          </select>
         </div>
+      </header>
 
-        <div className="cost-kpi-card">
-          <div className="cost-kpi-top">
-            <span>Cost Per Request</span>
-            <Zap size={19} />
-          </div>
-          <h2>$0.0048</h2>
-          <div className="cost-kpi-change negative">
-            <ArrowDownRight size={15} />
-            3.2% <span>vs last month</span>
-          </div>
-        </div>
+      {projectError && <p className="negative">{projectError}</p>}
+      {error && <p className="negative">{error}</p>}
+      {isLoading && <p>Loading…</p>}
 
-        <div className="cost-kpi-card">
-          <div className="cost-kpi-top">
-            <span>Active Services</span>
-            <Server size={19} />
-          </div>
-          <h2>12</h2>
-          <div className="cost-kpi-note">Across all environments</div>
-        </div>
-
-        <div className="cost-kpi-card">
-          <div className="cost-kpi-top">
-            <span>Potential Savings</span>
-            <TrendingUp size={19} />
-          </div>
-          <h2>$840</h2>
-          <div className="cost-kpi-note">Estimated optimization opportunity</div>
-        </div>
-      </div>
-
-      <div className="cost-chart-grid">
-        <section className="cost-panel cost-trend-panel">
-          <div className="cost-panel-heading">
-            <div>
-              <h3>Monthly Spending</h3>
-              <p>API infrastructure cost over time</p>
-            </div>
-            <span className="cost-chart-label">USD ($)</span>
-          </div>
-
-          <div className="cost-chart">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={monthlyData}>
-                <defs>
-                  <linearGradient id="costFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#159b83" stopOpacity={0.18} />
-                    <stop offset="95%" stopColor="#159b83" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#edf0f2" />
-                <XAxis dataKey="month" axisLine={false} tickLine={false} />
-                <YAxis axisLine={false} tickLine={false} />
-                <Tooltip formatter={(value) => [`$${value}`, "Cost"]} />
-                <Area
-                  type="monotone"
-                  dataKey="cost"
-                  stroke="#159b83"
-                  strokeWidth={2.5}
-                  fill="url(#costFill)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+      {summary && (
+        <section className="stats-grid">
+          <div className="stat-card">
+            <div className="stat-top">Total Estimated Cost</div>
+            <h3 className="stat-change">{summary.estimated_cost.toFixed(4)} {summary.cost_unit}</h3>
+            <p className="breadcrumb" style={{ marginTop: 8 }}>
+              Demo estimate: requests / 1000 × configured rate.
+            </p>
           </div>
         </section>
+      )}
 
-        <section className="cost-panel cost-service-panel">
-          <div className="cost-panel-heading">
-            <div>
-              <h3>Cost by Service</h3>
-              <p>Spending distribution</p>
-            </div>
-          </div>
-
-          <div className="cost-chart">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={serviceData} layout="vertical" margin={{ left: 8, right: 12 }}>
-                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#edf0f2" />
-                <XAxis type="number" axisLine={false} tickLine={false} />
-                <YAxis
-                  type="category"
-                  dataKey="name"
-                  width={95}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip formatter={(value) => [`$${value}`, "Cost"]} />
-                <Bar dataKey="cost" fill="#159b83" radius={[0, 5, 5, 0]} barSize={17} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
-      </div>
-
-      <section className="cost-panel cost-table-panel">
-        <div className="cost-panel-heading cost-table-heading">
-          <div>
-            <h3>Endpoint Cost Analysis</h3>
-            <p>Compare API usage and spending across endpoints.</p>
-          </div>
-
-          <div className="cost-search">
-            <Search size={17} />
-            <input
-              type="text"
-              placeholder="Search endpoint..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
+      <section className="panel activity-panel">
+        <div className="panel-header">
+          <h3>Cost by Endpoint</h3>
         </div>
-
-        <div className="cost-table-wrapper">
-          <table className="cost-table">
-            <thead>
-              <tr>
-                <th>API Endpoint</th>
-                <th>Requests</th>
-                <th>Total Cost</th>
-                <th>Cost / 1K Requests</th>
-                <th>Cost Change</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredEndpoints.map((item: Endpoint) => (
-                <tr key={item.endpoint}>
-                  <td className="cost-endpoint">{item.endpoint}</td>
-                  <td>{item.requests}</td>
-                  <td>${item.cost.toLocaleString()}</td>
-                  <td>{item.avgCost}</td>
-                  <td>
-                    <span className={item.change.startsWith("+") ? "cost-up" : "cost-down"}>
-                      {item.change}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-
-              {filteredEndpoints.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="cost-empty">
-                    No matching endpoints found.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+        <div className="table-wrapper">
+          {!isLoading && sorted.length > 0 && (
+            <table>
+              <thead>
+                <tr><th>Route</th><th>Requests</th><th>Estimated cost</th><th>Share</th></tr>
+              </thead>
+              <tbody>
+                {sorted.map((e, i) => {
+                  const total = summary?.estimated_cost || 0;
+                  const share = total > 0 ? (e.estimated_cost / total) * 100 : 0;
+                  return (
+                    <tr key={`${e.method}:${e.route_template}:${i}`}>
+                      <td>
+                        <span className={`method ${e.method.toLowerCase()}`}>{e.method}</span> {e.route_template}
+                      </td>
+                      <td>{e.request_count}</td>
+                      <td>{e.estimated_cost.toFixed(4)} {e.cost_unit}</td>
+                      <td>{share.toFixed(1)}%</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
         </div>
       </section>
-
-      <div className="cost-demo-note">
-        Demo data displayed. Live cost analytics will be available after backend integration.
-      </div>
-    </div>
+    </>
   );
 }
 

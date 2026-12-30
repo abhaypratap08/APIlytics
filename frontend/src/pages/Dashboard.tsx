@@ -1,299 +1,198 @@
-import WebsiteSandbox from "../components/dashboard/WebsiteSandbox";
+import { useEffect, useState } from "react";
+import "./Dashboard.css";
 import {
-  Activity,
-  AlertTriangle,
-  ArrowDownRight,
-  ArrowUpRight,
-  Bell,
-  CircleDollarSign,
-  Clock3,
-  Search,
-  ShieldCheck,
-  Zap,
+  Activity, AlertTriangle, Bell, CheckCircle2, CircleDollarSign,
+  Clock3, Globe, Play, Search, ShieldCheck,
 } from "lucide-react";
-
 import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
+  Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
+import { api } from "../api/client";
+import { useProject } from "../hooks/useProject";
+import type { EndpointItem, SummaryResponse } from "../types/api";
 
-import "../App.css";
+export default function Dashboard() {
+  const { projectId, error: projectError } = useProject();
+  const [summary, setSummary] = useState<SummaryResponse | null>(null);
+  const [endpoints, setEndpoints] = useState<EndpointItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const isLoading = loading && !projectError;
+  const [isLive, setIsLive] = useState(false);
 
-const trafficData = [
-  { time: "09:00", requests: 1200 },
-  { time: "10:00", requests: 2100 },
-  { time: "11:00", requests: 1800 },
-  { time: "12:00", requests: 3200 },
-  { time: "13:00", requests: 2700 },
-  { time: "14:00", requests: 4100 },
-  { time: "15:00", requests: 3600 },
-  { time: "16:00", requests: 5200 },
-  { time: "17:00", requests: 4500 },
-];
+  const [targetUrl, setTargetUrl] = useState("https://jsonplaceholder.typicode.com");
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [sessionMsg, setSessionMsg] = useState("");
 
-const activities = [
-  { method: "GET", endpoint: "/api/users", status: "200", latency: "124ms" },
-  { method: "POST", endpoint: "/api/auth/login", status: "200", latency: "210ms" },
-  { method: "GET", endpoint: "/api/products", status: "200", latency: "98ms" },
-  { method: "DELETE", endpoint: "/api/orders/42", status: "500", latency: "430ms" },
-  { method: "GET", endpoint: "/api/analytics", status: "200", latency: "156ms" },
-];
+  useEffect(() => {
+    if (!projectId) return;
+    Promise.all([
+      api.summary("60m", projectId),
+      api.endpoints("60m", projectId),
+    ]).then(([s, e]) => {
+      setSummary(s);
+      setEndpoints(e.items);
+      setLoading(false);
+    }).catch((error) => {
+      console.error(error);
+      setLoading(false);
+    });
 
-function Dashboard() {
+    const streamUrl = `${api.baseUrl}/api/v1/stream/metrics?project_id=${projectId}`;
+    const eventSource = new EventSource(streamUrl);
+
+    eventSource.onopen = () => setIsLive(true);
+    eventSource.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        setSummary(data.summary);
+        setEndpoints(data.endpoints);
+        setLoading(false);
+      } catch (err) { console.error("SSE Error:", err); }
+    };
+    eventSource.onerror = () => setIsLive(false);
+
+    return () => eventSource.close();
+  }, [projectId, projectError]);
+
+  const handleLaunchSandbox = async () => {
+    if (!projectId) return;
+    setSessionMsg("Starting session...");
+    try {
+      const res = await fetch(`${api.baseUrl}/api/v1/projects/${projectId}/sandbox-sessions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target_url: targetUrl })
+      });
+      if (!res.ok) throw new Error(await res.text());
+      const data = await res.json();
+      setSessionId(data.id);
+      setSessionMsg(`Session ${data.id} Active. Run the worker script now!`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setSessionMsg(`Error: ${message}`);
+    }
+  };
+
+  const chartData = endpoints.slice(0, 8).map((e) => ({
+    time: e.route_template.length > 15 ? e.route_template.slice(0, 15) + "…" : e.route_template,
+    requests: e.request_count,
+  }));
+
   return (
-   
-     
-<>
-      
-        <header className="topbar">
-          <div>
-            <p className="breadcrumb">Workspace / Overview</p>
-            <h2>Dashboard</h2>
-          </div>
-
-          <div className="topbar-actions">
-            <div className="search-box">
-              <Search size={17} />
-              <input placeholder="Search anything..." />
+    <>
+      <header className="topbar">
+        <div><p className="breadcrumb">API Intelligence Dashboard</p><h2>Dashboard</h2></div>
+        <div className="topbar-actions">
+          <div className="search-box"><Search size={16} /><input placeholder="Search anything..." /></div>
+          <button className="icon-button"><Bell size={18} /></button>
+          {isLive ? (
+            <div className="status-indicator" style={{ background: "#ecfdf5", color: "#059669", borderColor: "#a7f3d0" }}>
+              <span style={{ background: "#059669" }}></span> Live Connected
             </div>
-            <button className="icon-button" aria-label="Notifications">
-              <Bell size={19} />
-            </button>
-            <div className="status-indicator">
-              <span></span> System Operational
+          ) : (
+            <div className="status-indicator" style={{ background: "#fef2f2", color: "#dc2626", borderColor: "#fecaca" }}>
+              <span style={{ background: "#dc2626" }}></span> Offline
             </div>
+          )}
+        </div>
+      </header>
+
+      {projectError && <p className="negative">{projectError}</p>}
+
+      <div className="hero-sandbox">
+        <div className="hero-content">
+          <h2><Globe size={24} color="#0f766e" /> Website Sandbox <span className="hero-badge">Live Test</span></h2>
+          <p>Enter a URL to launch an isolated browser and monitor its API activity in real-time.</p>
+          <div className="hero-form">
+            <input type="text" value={targetUrl} onChange={(e) => setTargetUrl(e.target.value)} />
+            <button className="hero-btn" onClick={handleLaunchSandbox}><Play size={16} fill="white" /> Launch Sandbox</button>
           </div>
-        </header>
+          {sessionMsg && <p style={{ marginTop: 8, fontSize: 13, color: "#0f766e", fontWeight: "bold" }}>{sessionMsg}</p>}
+          {sessionId && <p style={{ fontSize: 12, background: "#e2e8f0", padding: 8, borderRadius: 4, marginTop: 8 }}>Run in terminal: <code>python collector/sandbox_worker.py {sessionId} {targetUrl}</code></p>}
+        </div>
+        <div className="hero-features">
+          <div className="hero-feature"><CheckCircle2 size={18} color="#0f766e" /> Isolated Browser</div>
+          <div className="hero-feature"><CheckCircle2 size={18} color="#0f766e" /> Real-time Monitoring</div>
+          <div className="hero-feature"><CheckCircle2 size={18} color="#0f766e" /> Safe & Secure</div>
+        </div>
+      </div>
 
-        <section className="welcome-section">
-          <div>
-            <h1>Welcome back, Jay</h1>
-            <p>Here's what's happening with your APIs today.</p>
+      <div className="stats-grid">
+        <div className="stat-card">
+          <div className="stat-top">Total API Requests <div className="stat-icon"><Activity size={18} /></div></div>
+          <h2>{isLoading ? "..." : summary?.total_requests.toLocaleString() || "0"}</h2>
+        </div>
+        <div className="stat-card">
+          <div className="stat-top">Avg Response Time <div className="stat-icon"><Clock3 size={18} /></div></div>
+          <h2>{isLoading ? "..." : summary?.avg_latency_ms.toFixed(1) || "0"} <span style={{fontSize: 16}}>ms</span></h2>
+        </div>
+        <div className="stat-card">
+          <div className="stat-top">Error Rate <div className="stat-icon" style={{background:"#fee2e2", color:"#ef4444"}}><AlertTriangle size={18} /></div></div>
+          <h2>{isLoading ? "..." : summary?.error_rate_pct.toFixed(2) || "0"}%</h2>
+        </div>
+        <div className="stat-card">
+          <div className="stat-top">Estimated API Cost <div className="stat-icon"><CircleDollarSign size={18} /></div></div>
+          <h2>{isLoading ? "..." : summary ? `${summary.estimated_cost.toFixed(4)} ${summary.cost_unit}` : "0.0000"}</h2>
+        </div>
+      </div>
+
+      <div className="content-grid">
+        <div className="panel">
+          <div className="panel-header">
+            <div><h3>Requests by Endpoint</h3><p>Aggregated request counts by route and method</p></div>
+            <div className="chart-legend"><span></span> API Requests</div>
           </div>
-          <button className="date-button">Last 24 hours ▾</button>
-        </section>
-        <WebsiteSandbox />
-
-        <section className="stats-grid">
-          <StatCard
-            title="Total API Requests"
-            value="1.28M"
-            change="+12.8%"
-            icon={<Activity />}
-            positive
-          />
-          <StatCard
-            title="Avg. Response Time"
-            value="142 ms"
-            change="-8.2%"
-            icon={<Zap />}
-            positive
-          />
-          <StatCard
-            title="Error Rate"
-            value="0.42%"
-            change="+0.12%"
-            icon={<AlertTriangle />}
-          />
-          <StatCard
-            title="Estimated API Cost"
-            value="$248.50"
-            change="-5.4%"
-            icon={<CircleDollarSign />}
-            positive
-          />
-        </section>
-
-        <section className="content-grid">
-          <div className="panel traffic-panel">
-            <div className="panel-header">
-              <div>
-                <h3>API Traffic Overview</h3>
-                <p>Request volume over time</p>
-              </div>
-              <span className="chart-legend">
-                <span></span> API Requests
-              </span>
-            </div>
-
-            <div className="chart-container">
+          <div style={{ height: 300 }}>
+            {chartData.length === 0 ? <p style={{color:"#64748b"}}>No requests yet. Launch a sandbox above!</p> : (
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={trafficData}>
+                <AreaChart data={chartData}>
                   <defs>
-                    <linearGradient
-                      id="trafficGradient"
-                      x1="0"
-                      y1="0"
-                      x2="0"
-                      y2="1"
-                    >
-                      <stop offset="0%" stopColor="#8b5cf6" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0} />
+                    <linearGradient id="colorReq" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#0f766e" stopOpacity={0.3}/>
+                      <stop offset="95%" stopColor="#0f766e" stopOpacity={0}/>
                     </linearGradient>
                   </defs>
-                  <CartesianGrid
-                    stroke="#252b3b"
-                    strokeDasharray="4 4"
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="time"
-                    stroke="#788198"
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <YAxis
-                    stroke="#788198"
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      background: "#171d2b",
-                      border: "1px solid #343b50",
-                      borderRadius: "10px",
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="requests"
-                    stroke="#9b7bff"
-                    strokeWidth={2.5}
-                    fill="url(#trafficGradient)"
-                  />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                  <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{fill:"#64748b", fontSize: 12}} dy={10} />
+                  <YAxis axisLine={false} tickLine={false} tick={{fill:"#64748b", fontSize: 12}} />
+                  <Tooltip contentStyle={{ borderRadius: 8, border: "none", boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.1)" }} />
+                  <Area type="monotone" dataKey="requests" stroke="#0f766e" strokeWidth={2} fillOpacity={1} fill="url(#colorReq)" />
                 </AreaChart>
               </ResponsiveContainer>
-            </div>
+            )}
           </div>
+        </div>
 
-          <div className="panel health-panel">
-            <div className="panel-header">
-              <div>
-                <h3>System Health</h3>
-                <p>Current infrastructure status</p>
-              </div>
-            </div>
-
-            <div className="health-status">
-              <div className="health-icon">
-                <ShieldCheck size={32} />
-              </div>
-              <h2>All Systems Normal</h2>
-              <p>All monitored services are operational.</p>
-            </div>
-
-            <div className="health-row">
-              <span>API Availability</span>
-              <strong>99.98%</strong>
-            </div>
-            <div className="health-row">
-              <span>Active Endpoints</span>
-              <strong>48</strong>
-            </div>
-            <div className="health-row">
-              <span>Active Alerts</span>
-              <strong className="warning-text">3</strong>
-            </div>
+        <div className="panel">
+          <div className="panel-header"><div><h3>Telemetry Overview</h3><p>Current infrastructure status</p></div></div>
+          <div className="health-status">
+            <div className="health-icon"><ShieldCheck size={32} /></div>
+            <h2>Telemetry Available</h2>
+            <p>Metrics and alert totals reflect the selected project's collected telemetry.</p>
           </div>
-        </section>
+          <div className="health-row"><span>Active Alerts</span><strong style={{color: summary?.alerts_count ? "#d97706" : "#10b981"}}>{summary?.alerts_count || 0}</strong></div>
+        </div>
+      </div>
 
-        <section className="panel activity-panel">
-          <div className="panel-header">
-            <div>
-              <h3>Recent API Activity</h3>
-              <p>Latest requests across your endpoints</p>
-            </div>
-            <button className="view-button">View all →</button>
-          </div>
-
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>METHOD</th>
-                  <th>ENDPOINT</th>
-                  <th>STATUS</th>
-                  <th>LATENCY</th>
+      <div className="panel">
+        <div className="panel-header"><div><h3>Endpoint Activity</h3><p>Aggregated request metrics by endpoint</p></div></div>
+        <div className="table-wrapper">
+          <table>
+            <thead><tr><th>METHOD</th><th>ENDPOINT</th><th>REQUESTS</th><th>LATENCY</th></tr></thead>
+            <tbody>
+              {endpoints.length === 0 ? <tr><td colSpan={4} style={{textAlign:"center", color:"#64748b"}}>No events captured.</td></tr> :
+                endpoints.map((item, i) => (
+                <tr key={i}>
+                  <td><span className={`method ${item.method.toLowerCase()}`}>{item.method}</span></td>
+                  <td style={{ fontWeight: 500 }}>{item.route_template}</td>
+                  <td>{item.request_count}</td>
+                  <td><span className="latency"><Clock3 size={14} /> {item.avg_latency_ms.toFixed(1)} ms</span></td>
                 </tr>
-              </thead>
-              <tbody>
-                {activities.map((item, index) => (
-                  <tr key={index}>
-                    <td>
-                      <span className={`method ${item.method.toLowerCase()}`}>
-                        {item.method}
-                      </span>
-                    </td>
-                    <td className="endpoint">{item.endpoint}</td>
-                    <td>
-                      <span
-                        className={
-                          item.status === "200" ? "success-badge" : "error-badge"
-                        }
-                      >
-                        {item.status}
-                      </span>
-                    </td>
-                    <td>
-                      <span className="latency">
-                        <Clock3 size={14} /> {item.latency}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <footer className="footer">
-          APIlytics © 2026 · AI-powered API intelligence
-        </footer>
-      </>
-    
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
   );
 }
-
-type StatCardProps = {
-  title: string;
-  value: string;
-  change: string;
-  icon: React.ReactNode;
-  positive?: boolean;
-};
-
-function StatCard({
-  title,
-  value,
-  change,
-  icon,
-  positive = false,
-}: StatCardProps) {
-  return (
-    <div className="stat-card">
-      <div className="stat-top">
-        <span>{title}</span>
-        <div className="stat-icon">{icon}</div>
-      </div>
-      <h2>{value}</h2>
-      <div className="stat-change">
-        {positive ? (
-          <ArrowUpRight size={16} />
-        ) : (
-          <ArrowDownRight size={16} />
-        )}
-        <strong className={positive ? "positive" : "negative"}>
-          {change}
-        </strong>
-        <span>vs previous period</span>
-      </div>
-    </div>
-  );
-}
-
-export default Dashboard;
